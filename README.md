@@ -33,7 +33,7 @@ require_once __DIR__ . '/vendor/autoload.php';
 
 $signerService = new \UcarSolutions\UriSigner\Service\UriSignerService(
     new \UcarSolutions\UriSigner\Resolver\DefaultParameterNameResolver(),
-    new \doganoo\DIP\DateTime\DateTimeService(),
+    $clock, // any Psr\Clock\ClockInterface, e.g. symfony/clock's NativeClock
     new \Psr\Log\NullLogger()
 );
 
@@ -65,7 +65,7 @@ Same for parameters:
 require_once __DIR__ . '/vendor/autoload.php';
 
 $signerService = new \UcarSolutions\UriSigner\Service\ParameterSignerService(
-    new \doganoo\DIP\DateTime\DateTimeService(),
+    $clock, // any Psr\Clock\ClockInterface, e.g. symfony/clock's NativeClock
     new \Psr\Log\NullLogger()
 );
 

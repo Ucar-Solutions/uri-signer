@@ -32,11 +32,11 @@ namespace UcarSolutions\UriSigner\Service;
 
 use DateTimeImmutable;
 use DateTimeInterface;
-use doganoo\DI\DateTime\DateTimeServiceInterface;
 use DomainException;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use InvalidArgumentException;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
 use UcarSolutions\UriSigner\Entity\KeyInterface;
@@ -53,8 +53,8 @@ class ParameterSignerService implements ParameterSignerServiceInterface
     private const SUBJECT = 'Signed Payload';
 
     public function __construct(
-        private readonly DateTimeServiceInterface $dateTimeService,
-        private readonly LoggerInterface          $logger
+        private readonly ClockInterface  $clock,
+        private readonly LoggerInterface $logger
     )
     {
     }
@@ -113,7 +113,7 @@ class ParameterSignerService implements ParameterSignerServiceInterface
         }
 
         $expireDate = (new DateTimeImmutable())->setTimestamp((int)$exp);
-        return new VerificationResult(!$this->dateTimeService->isExpired($expireDate));
+        return new VerificationResult($expireDate >= $this->clock->now());
     }
 
 }

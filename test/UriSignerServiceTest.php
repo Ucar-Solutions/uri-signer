@@ -31,7 +31,6 @@ declare(strict_types=1);
 namespace Test\UcarSolutions\UriSigner;
 
 use DateTimeImmutable;
-use doganoo\DIP\DateTime\DateTimeService;
 use Laminas\Diactoros\Uri;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\UriInterface;
@@ -45,6 +44,7 @@ use UcarSolutions\UriSigner\Service\UriSignerServiceInterface;
 class UriSignerServiceTest extends TestCase
 {
     private UriSignerServiceInterface $signerService;
+    private Clock $clock;
     private ParameterNameResolverInterface $parameterNameResolver;
     private KeyInterface $key;
 
@@ -54,7 +54,7 @@ class UriSignerServiceTest extends TestCase
         $this->parameterNameResolver = new DefaultParameterNameResolver();
         $this->signerService = new UriSignerService(
             $this->parameterNameResolver,
-            new DateTimeService(),
+            $this->clock = new Clock(new DateTimeImmutable()),
             new NullLogger()
         );
 
@@ -124,6 +124,16 @@ class UriSignerServiceTest extends TestCase
         $uri = new Uri('https://example.com/resource');
         $signedUri = $this->signerService->sign($uri, $this->key);
         $this->assertStringContainsString(sprintf('?%s=', $this->parameterNameResolver->getSignature()), (string)$signedUri);
+    }
+
+    public function testExpiryFollowsTheInjectedClock(): void
+    {
+        $signedUri = $this->signerService->sign(new Uri('https://example.com/resource'), $this->key, (new DateTimeImmutable())->modify('+1 hour'));
+        $this->assertTrue($this->signerService->verify($signedUri, $this->key)->isVerified());
+
+        $this->clock->moveTo((new DateTimeImmutable())->modify('+2 hours'));
+
+        $this->assertFalse($this->signerService->verify($signedUri, $this->key)->isVerified());
     }
 
     public function testVerifyFailsIfUrlIsExpired(): void

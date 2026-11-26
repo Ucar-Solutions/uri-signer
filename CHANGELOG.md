@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.0] - 2026-11-26
+**Version 3.0.0 – PSR-20 clock instead of doganoo/di-services**
+
+- BC break: `UriSignerService` and `ParameterSignerService` take a `Psr\Clock\ClockInterface` instead of `doganoo\DI\DateTime\DateTimeServiceInterface`; a signature is valid while its expiry is not before `ClockInterface::now()`.
+- Requires `psr/clock` ^1.0; `doganoo/di-services` (and with it `ezyang/htmlpurifier`) is no longer required.
+
 ## [2.1.0] - 2026-11-26
 **Version 2.1.0 – Reject tokens that were not made by this signer**
 

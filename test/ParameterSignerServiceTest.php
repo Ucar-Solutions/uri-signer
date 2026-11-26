@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace Test\UcarSolutions\UriSigner;
 
 use DateTimeImmutable;
-use doganoo\DIP\DateTime\DateTimeService;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key as JwtKey;
 use PHPUnit\Framework\TestCase;
@@ -21,6 +20,7 @@ use UcarSolutions\UriSigner\Service\ParameterSignerServiceInterface;
 final class ParameterSignerServiceTest extends TestCase
 {
     private ParameterSignerServiceInterface $signer;
+    private Clock $clock;
     private KeyInterface $key;
 
     protected function setUp(): void
@@ -28,7 +28,7 @@ final class ParameterSignerServiceTest extends TestCase
         parent::setUp();
 
         $this->signer = new ParameterSignerService(
-            new DateTimeService(),
+            $this->clock = new Clock(new DateTimeImmutable()),
             new NullLogger()
         );
 
@@ -87,6 +87,16 @@ final class ParameterSignerServiceTest extends TestCase
 
         $result = $this->signer->verify($token, $this->key);
         $this->assertFalse($result->isVerified());
+    }
+
+    public function testExpiryFollowsTheInjectedClock(): void
+    {
+        $token = $this->signer->sign(['x' => 1], $this->key, (new DateTimeImmutable())->modify('+1 hour'));
+        $this->assertTrue($this->signer->verify($token, $this->key)->isVerified());
+
+        $this->clock->moveTo((new DateTimeImmutable())->modify('+2 hours'));
+
+        $this->assertFalse($this->signer->verify($token, $this->key)->isVerified());
     }
 
     public function testVerifyWithWrongKeyReturnsFalse(): void

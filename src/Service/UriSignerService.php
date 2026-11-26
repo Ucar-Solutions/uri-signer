@@ -32,12 +32,12 @@ namespace UcarSolutions\UriSigner\Service;
 
 use DateTimeImmutable;
 use DateTimeInterface;
-use doganoo\DI\DateTime\DateTimeServiceInterface;
 use DomainException;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use InvalidArgumentException;
 use Psr\Http\Message\UriInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
 use UcarSolutions\UriSigner\Entity\KeyInterface;
@@ -58,7 +58,7 @@ class UriSignerService implements UriSignerServiceInterface
 
     public function __construct(
         private readonly ParameterNameResolverInterface $parameterNameResolver,
-        private readonly DateTimeServiceInterface       $dateTimeService,
+        private readonly ClockInterface                 $clock,
         private readonly LoggerInterface                $logger
     )
     {
@@ -146,7 +146,7 @@ class UriSignerService implements UriSignerServiceInterface
 
             $expireDate = (new DateTimeImmutable())->setTimestamp((int)$decoded['exp']);
             return new VerificationResult(
-                !$this->dateTimeService->isExpired($expireDate)
+                $expireDate >= $this->clock->now()
             );
         } catch (SignatureNotFoundException|InvalidUrlException|UnexpectedValueException|DomainException|InvalidArgumentException $e) {
             $this->logger->error('error verifying signature', ['exception' => $e]);
