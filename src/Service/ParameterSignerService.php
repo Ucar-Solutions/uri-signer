@@ -33,8 +33,10 @@ namespace UcarSolutions\UriSigner\Service;
 use DateTimeImmutable;
 use DateTimeInterface;
 use doganoo\DI\DateTime\DateTimeServiceInterface;
+use DomainException;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
+use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
 use UcarSolutions\UriSigner\Entity\KeyInterface;
@@ -48,6 +50,7 @@ use UnexpectedValueException;
  */
 class ParameterSignerService implements ParameterSignerServiceInterface
 {
+    private const SUBJECT = 'Signed Payload';
 
     public function __construct(
         private readonly DateTimeServiceInterface $dateTimeService,
@@ -72,7 +75,7 @@ class ParameterSignerService implements ParameterSignerServiceInterface
                 'iss' => 'https://ucar-solutions.de/uri-signer',
                 'iat' => time(),
                 'exp' => $expireDate->getTimestamp(),
-                'sub' => 'Signed Payload',
+                'sub' => self::SUBJECT,
                 'jti' => Uuid::uuid4(),
                 'uid' => Uuid::uuid4(),
                 'data' => $parameters
@@ -84,21 +87,33 @@ class ParameterSignerService implements ParameterSignerServiceInterface
         );
     }
 
+    /**
+     * Verifies a token made by sign(): signature, expiry and the claims that make it a payload token.
+     *
+     * The key is usually shared with other JWTs (URL signatures, sessions), so a valid signature alone
+     * does not make a token a payload token. What the payload is for (its "purpose") is not known here:
+     * the caller must check that in the data itself.
+     */
     public function verify(string $token, KeyInterface $key): VerificationResultInterface
     {
         try {
             $decoded = (array)JWT::decode($token, new Key($key->getKey(), 'HS256'));
-            $exp = isset($decoded['exp']) ? (new DateTimeImmutable())->setTimestamp((int)$decoded['exp']) : null;
-
-            if ($exp !== null && $this->dateTimeService->isExpired($exp)) {
-                return new VerificationResult(false);
-            }
-
-            return new VerificationResult(true);
-        } catch (UnexpectedValueException $e) {
+        } catch (UnexpectedValueException|DomainException|InvalidArgumentException $e) {
             $this->logger->warning('invalid token', ['exception' => $e]);
             return new VerificationResult(false);
         }
+
+        $subject = $decoded['sub'] ?? null;
+        $data = $decoded['data'] ?? null;
+        $exp = $decoded['exp'] ?? null;
+
+        if ($subject !== self::SUBJECT || (!is_object($data) && !is_array($data)) || !is_numeric($exp)) {
+            $this->logger->warning('token is not a signed payload');
+            return new VerificationResult(false);
+        }
+
+        $expireDate = (new DateTimeImmutable())->setTimestamp((int)$exp);
+        return new VerificationResult(!$this->dateTimeService->isExpired($expireDate));
     }
 
 }

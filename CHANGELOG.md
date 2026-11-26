@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.0] - 2026-11-26
+**Version 2.1.0 – Reject tokens that were not made by this signer**
+
+- `UriSignerService::verify()` accepts only tokens with subject `Signed URL` and a numeric expiry; the signature parameter must be a non-empty string.
+- `ParameterSignerService::verify()` accepts only tokens with subject `Signed Payload`, a data object and a numeric expiry, and treats malformed tokens (`DomainException`, `InvalidArgumentException`) as invalid instead of throwing.
+
 ## [2.0.1] - 2025-09-24
 **Version 2.0.1 – Bugfix**
 

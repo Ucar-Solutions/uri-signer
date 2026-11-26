@@ -136,4 +136,25 @@ class UriSignerServiceTest extends TestCase
     }
 
 
+
+    /**
+     * A token signed with the same key that carries the right url claim, but was not made by sign(), is no URL signature.
+     */
+    public function testVerifyFailsForATokenThatIsNotAUrlSignature(): void
+    {
+        $url = 'https://example.com/path?foo=bar';
+        $name = $this->parameterNameResolver->getSignature();
+        $foreign = \Firebase\JWT\JWT::encode(['sub' => 'Signed Payload', 'url' => $url, 'exp' => time() + 600], $this->key->getKey(), 'HS256');
+        $withoutExpiry = \Firebase\JWT\JWT::encode(['sub' => 'Signed URL', 'url' => $url], $this->key->getKey(), 'HS256');
+
+        $this->assertFalse($this->signerService->verify(new Uri($url . '&' . $name . '=' . $foreign), $this->key)->isVerified());
+        $this->assertFalse($this->signerService->verify(new Uri($url . '&' . $name . '=' . $withoutExpiry), $this->key)->isVerified());
+    }
+
+    public function testVerifyFailsIfTheSignatureIsAnArray(): void
+    {
+        $name = $this->parameterNameResolver->getSignature();
+
+        $this->assertFalse($this->signerService->verify(new Uri('https://example.com/path?' . $name . '[]=x'), $this->key)->isVerified());
+    }
 }

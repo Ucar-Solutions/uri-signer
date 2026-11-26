@@ -109,4 +109,31 @@ final class ParameterSignerServiceTest extends TestCase
         $result = $this->signer->verify('not-a-jwt', $this->key);
         $this->assertFalse($result->isVerified());
     }
+
+    public function testVerifyAcceptsAnEmptyPayload(): void
+    {
+        $this->assertTrue($this->signer->verify($this->signer->sign([], $this->key), $this->key)->isVerified());
+    }
+
+    /**
+     * The key is shared with other tokens: one that is signed with it but was not made by sign() is no payload token.
+     */
+    public function testVerifyRejectsOtherTokensSignedWithTheSameKey(): void
+    {
+        $exp = time() + 600;
+        $urlSignature = JWT::encode(['sub' => 'Signed URL', 'url' => 'https://example.com/a', 'exp' => $exp], $this->key->getKey(), 'HS256');
+        $session = JWT::encode(['sub' => 'user-1', 'exp' => $exp, 'data' => ['purpose' => 'unsubscribe']], $this->key->getKey(), 'HS256');
+        $withoutData = JWT::encode(['sub' => 'Signed Payload', 'exp' => $exp], $this->key->getKey(), 'HS256');
+        $withoutExpiry = JWT::encode(['sub' => 'Signed Payload', 'data' => ['x' => 1]], $this->key->getKey(), 'HS256');
+
+        $this->assertFalse($this->signer->verify($urlSignature, $this->key)->isVerified());
+        $this->assertFalse($this->signer->verify($session, $this->key)->isVerified());
+        $this->assertFalse($this->signer->verify($withoutData, $this->key)->isVerified());
+        $this->assertFalse($this->signer->verify($withoutExpiry, $this->key)->isVerified());
+    }
+
+    public function testVerifyWithEmptyTokenReturnsFalse(): void
+    {
+        $this->assertFalse($this->signer->verify('', $this->key)->isVerified());
+    }
 }

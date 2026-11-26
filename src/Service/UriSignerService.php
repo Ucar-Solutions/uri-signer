@@ -33,8 +33,10 @@ namespace UcarSolutions\UriSigner\Service;
 use DateTimeImmutable;
 use DateTimeInterface;
 use doganoo\DI\DateTime\DateTimeServiceInterface;
+use DomainException;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
+use InvalidArgumentException;
 use Psr\Http\Message\UriInterface;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
@@ -52,6 +54,7 @@ use UnexpectedValueException;
  */
 class UriSignerService implements UriSignerServiceInterface
 {
+    private const SUBJECT = 'Signed URL';
 
     public function __construct(
         private readonly ParameterNameResolverInterface $parameterNameResolver,
@@ -83,7 +86,7 @@ class UriSignerService implements UriSignerServiceInterface
             [
                 'iss' => 'https://ucar-solutions.de/uri-signer',
                 'exp' => $expireDate->getTimestamp(),
-                'sub' => 'Signed URL',
+                'sub' => self::SUBJECT,
                 'url' => (string)$uri,
                 'uid' => Uuid::uuid4()
             ],
@@ -108,18 +111,22 @@ class UriSignerService implements UriSignerServiceInterface
 
             $signature = $parameters[$this->parameterNameResolver->getSignature()] ?? null;
 
-            if ($signature === null) {
+            if (!is_string($signature) || $signature === '') {
                 throw new SignatureNotFoundException();
             }
 
             $decoded = (array)JWT::decode(
-            /** @phpstan-ignore-next-line */
-                (string)$signature,
+                $signature,
                 new Key(
                     $key->getKey(),
                     'HS256'
                 )
             );
+
+            // The key is usually shared with other JWTs, so only a token made by sign() counts.
+            if (($decoded['sub'] ?? null) !== self::SUBJECT || !is_numeric($decoded['exp'] ?? null)) {
+                throw new InvalidUrlException('The token is not a URL signature');
+            }
 
             $originalUrl = $decoded['url'] ?? null;
             $currentUriWithoutSignature = $uri->withQuery(
@@ -137,11 +144,11 @@ class UriSignerService implements UriSignerServiceInterface
                 throw new InvalidUrlException('The URL has been modified');
             }
 
-            $expireDate = (new DateTimeImmutable())->setTimestamp($decoded['exp']);
+            $expireDate = (new DateTimeImmutable())->setTimestamp((int)$decoded['exp']);
             return new VerificationResult(
                 !$this->dateTimeService->isExpired($expireDate)
             );
-        } catch (SignatureNotFoundException|InvalidUrlException|UnexpectedValueException $e) {
+        } catch (SignatureNotFoundException|InvalidUrlException|UnexpectedValueException|DomainException|InvalidArgumentException $e) {
             $this->logger->error('error verifying signature', ['exception' => $e]);
             return new VerificationResult(false);
         }
